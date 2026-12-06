@@ -408,16 +408,17 @@ fn reserve_native(story: *Story, count: u32) Error!void {
     assert(count == 1 or count == 2);
     const stack = story.state.evaluation.slice();
     if (stack.len < count) return; // popping fails
+    const operands = stack[stack.len - count ..];
     var string_bytes: u32 = 8 + 3;
     var has_list = false;
-    for (stack[stack.len - count ..]) |operand| {
+    for (operands) |operand| {
         string_bytes += switch (operand) {
             .string => |reference| @intCast(strings_of(story).get(reference).len),
             else => value_module.float_text_bytes_max + 8,
         };
         if (operand == .list) has_list = true;
     }
-    try story.state.reserve(string_bytes, if (has_list) list_words_max(story) else 0);
+    try story.state.reserve(string_bytes, if (has_list) list_words_max(story, operands) else 0);
 }
 
 const NativeContext = struct {
@@ -684,7 +685,7 @@ fn retain_list_origins(story: *Story, old: ?Value, value: Value) Error!?Value {
     var buffer: [lists_module.Builder.origins_max]ListOriginIndex = undefined;
     const origins = lists_of(story).retained_origins(previous.list, &buffer) catch |err|
         return list_error(err);
-    try story.state.reserve(0, list_words_max(story));
+    try story.state.reserve(0, @intCast(lists_module.ListSlab.header_words + origins.len));
     const list = story.state.lists.store(&.{}, origins) catch unreachable;
     return .{ .list = list };
 }
@@ -927,7 +928,9 @@ pub fn force_end(story: *Story) void {
 
 pub fn list_command(story: *Story, opcode: Opcode) Error!void {
     assert(opcode == .list_from_int or opcode == .list_range or opcode == .list_random);
-    try story.state.reserve(0, list_words_max(story));
+    // LIST_RANGE's list is the third value from the top; the others make one-item lists.
+    const stack = story.state.evaluation.slice();
+    try story.state.reserve(0, list_words_max(story, stack[stack.len -| 3..]));
     const value = switch (opcode) {
         .list_from_int => try list_from_int(story),
         .list_range => try list_range(story),
@@ -990,11 +993,20 @@ fn list_random(story: *Story) Error!Value {
     return result;
 }
 
-/// The words of the longest list the program can make: every item and every origin.
-pub fn list_words_max(story: *const Story) u32 {
-    const program = story.program;
-    const words: u32 = @intCast(lists_module.ListSlab.header_words + program.list_items.len +
-        program.list_origins.len);
+/// The words of the longest list an operation on `operands` can make: every item of the
+/// program, and the origins it copies. A copy keeps ink's `originNames`, one origin per item
+/// with repeats kept, or an empty list's own origins (as many as a loaded save names), so an
+/// operand can carry more origins than the program declares.
+pub fn list_words_max(story: *const Story, operands: []const Value) u32 {
+    var origins: usize = story.program.list_origins.len;
+    for (operands) |operand| {
+        if (operand != .list) continue;
+        const view = story.state.lists.view(operand.list);
+        origins = @max(origins, view.items.len, view.origins.len);
+    }
+    assert(origins <= lists_module.Builder.origins_max);
+    const words: u32 = @intCast(lists_module.ListSlab.header_words + story.program.list_items.len +
+        origins);
     return words;
 }
 

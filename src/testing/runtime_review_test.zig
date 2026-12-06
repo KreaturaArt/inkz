@@ -1,7 +1,8 @@
 //! Runtime fixes from the final review (P15.1), each checked through a whole story: the
 //! lookahead's undo log, long tags, glue in choice tags, lists that print long, and ink's
-//! list-and-int operation errors; and (P17.15) a nearly full heap compacting between
-//! instructions. The stories are compiled from the ink in each test.
+//! list-and-int operation errors; (P17.15) a nearly full heap compacting between
+//! instructions; and a list op's reservation counting the origins its copy keeps. The
+//! stories are compiled from the ink in each test.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -386,6 +387,45 @@ test "a nearly full heap compacts between instructions, and string and list ops 
         try std.testing.expectEqual(@as(u32, 1), story.current_choices_count());
         try std.testing.expectEqualStrings("x39-x39!", (try story.current_choice(0)).get().text);
         try std.testing.expect(story.state.strings.peak <= 256);
+        story.state.verify();
+    }
+}
+
+test "a list op reserves room for one origin per item, more than the program declares" {
+    // A list copy keeps ink's originNames, one origin per item with repeats kept, so
+    // `l + y` stores 5 items and 5 origins while the program declares 2 origins. The
+    // reservation counted the declared ones (10 words, not 13), so a slab with 10 to 12
+    // words free didn't compact first and failed with ListLimit, though the dead copies
+    // below `l` would make room (fuzz (save), run 47640543299, seed 395903043). Each slab
+    // size starts the loop's garbage at another offset, so some (47 words, say) leave
+    // exactly that gap.
+    const gpa = std.testing.allocator;
+    var program = try compile.compile_source(gpa,
+        \\LIST a = p, q, r, s
+        \\LIST b = y
+        \\VAR l = (p, q, r, s)
+        \\~ temp i = 0
+        \\- (top)
+        \\~ l = l + y
+        \\~ i = i + 1
+        \\{ i < 40: -> top }
+        \\{l}
+        \\
+    );
+    defer program.deinit(gpa);
+    var roomy: api.Story = undefined;
+    try roomy.init(gpa, &program, .{});
+    defer roomy.deinit(gpa);
+    const expected = try play(gpa, &roomy);
+    defer gpa.free(expected);
+    try std.testing.expect(std.mem.endsWith(u8, expected, "p, y, q, r, s\n"));
+    for (46..110) |words| {
+        var story: api.Story = undefined;
+        try story.init(gpa, &program, .{ .limits = .{ .list_words_max = @intCast(words) } });
+        defer story.deinit(gpa);
+        const text = try play(gpa, &story);
+        defer gpa.free(text);
+        try std.testing.expectEqualStrings(expected, text);
         story.state.verify();
     }
 }
