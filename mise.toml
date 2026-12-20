@@ -30,3 +30,8 @@ run = "tools/ink_harness/reference.sh diagnostics"
 [tasks."reference:floats"]
 description = "Regenerate .NET float formatting ground truth (P4.1)"
 run = "tools/ink_harness/reference.sh floats"
+
+[env]
+# Zig caches go to shared dirs in $HOME, not into the repo, in every shell.
+ZIG_LOCAL_CACHE_DIR = "{{env.HOME}}/.cache/.zig-cache"
+ZIG_LOCAL_PKG_DIR = "{{env.HOME}}/.cache/zig-pkg"

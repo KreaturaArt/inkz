@@ -100,8 +100,8 @@ compare runs of one target, not targets with each other.
 
 ### In CI
 
-`.github/workflows/fuzz.yml` fuzzes each target of the table below for a fixed time, every
-night, on pull requests that change the workflow and on demand (`workflow_dispatch`, with optional `minutes`
+`.github/workflows/fuzz.yml` fuzzes each target of the table below for a fixed time, on
+pull requests that change the workflow and on demand (`workflow_dispatch`, with optional `minutes`
 and `seed`). Each target is a job of its own on ubuntu-latest, so the targets run side by
 side and a crash names its target. The step runs
 
@@ -452,10 +452,10 @@ zig build swarm-check -Doptimize=ReleaseSafe -- zig-out/swarm/1
    `test/ground_truth/swarm/` (`mise run reference:expected -- swarm/<name>`), or, when
    inkz differs on purpose, one of the skips below.
 
-### Nightly run
+### On-demand run
 
-`.github/workflows/differential.yml` runs these three steps every night (and on demand,
-`workflow_dispatch`, with an optional seed and count) on ubuntu-latest: it installs Zig
+`.github/workflows/differential.yml` runs these three steps on demand
+(`workflow_dispatch`, with an optional seed and count) and on pull requests that change it on ubuntu-latest: it installs Zig
 (`EuroZig/setup-zig`) and .NET 8, builds the harness (`reference.sh setup`), generates 1,000
 cases with the run id as seed, and prints the `swarm-gen` command that writes them again. A
 divergence fails the job; `tools/ink_harness/collect_divergences.sh` then copies each

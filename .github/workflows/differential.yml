@@ -1,12 +1,10 @@
 name: Differential swarm
 
-# Nightly differential swarm run against C# ink (docs/fuzzing.md, "Differential swarm run"):
+# On-demand differential swarm run against C# ink (docs/fuzzing.md, "Differential swarm run"):
 # generated stories are compiled and played by inkz and by ink v1.2.1 (tools/ink_harness),
 # and everything the host can observe must match. A divergence fails the job and uploads the
 # divergent cases, with a reduction, as the `divergences-<seed>` artifact.
 on:
-  schedule:
-    - cron: "17 3 * * *"
   # A pull request that changes the run itself checks it before it reaches main.
   pull_request:
     paths:
